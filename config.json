@@ -1,0 +1,18 @@
+{
+  "provider": "fast_flights",
+  "origin": "PAR",
+  "origin_airports": "PAR",
+  "destination": "BEY",
+  "adults": 1,
+  "stay_days": 14,
+  "max_stops": 1,
+  "currency": "EUR",
+  "sample_offsets": [-3, 0, 3],
+  "windows": {
+    "summer":    ["2027-07-15"],
+    "christmas": ["2027-12-18"],
+    "easter":    ["2027-03-24"]
+  },
+  "apify_actor": "kuezi~flight-offers-api",
+  "alert_drop_pct": 10
+}

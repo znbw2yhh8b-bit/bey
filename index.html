@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paris to Beirut fares</title>
+<style>
+:root{--bg:#eef2f4;--ink:#0f2a3a;--mute:#5d7280;--sea:#0e7c86;--line:#c9d5db;--red:#c8102e;--panel:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0c1a22;--ink:#e6eef2;--mute:#8aa0ad;--sea:#4cc3cd;--line:#24404f;--red:#ff6b81;--panel:#122632;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px 40px}
+main{max-width:760px;margin:0 auto}h1{font:700 1.7rem/1.2 Georgia,serif;margin:8px 0 2px}.sub{color:var(--mute);margin:0 0 20px}
+.tabs{display:flex;gap:8px;margin-bottom:16px}.tabs button{flex:1;padding:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;font:inherit;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.verdict{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:12px}.price{font:700 2.6rem Georgia,serif}
+.tag{padding:3px 12px;border-radius:99px;font-weight:600;border:2px solid currentColor}.cheap{color:var(--sea)}.normal{color:var(--mute)}.expensive{color:var(--red)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:16px;overflow-x:auto}
+h2{font-size:1rem;margin:0 0 8px}svg{width:100%;height:auto;display:block}.note{color:var(--mute);font-size:.9rem}
+</style></head><body><main>
+<h1>Paris to Beirut</h1><p class="sub" id="sub">Round trip, 1 adult, 2 weeks, up to 1 stop</p>
+<div class="tabs" id="tabs"></div>
+<div class="verdict"><span class="price" id="price">–</span><span class="tag" id="tag"></span></div>
+<p class="note" id="detail"></p>
+<div class="panel"><h2>Price vs. days before departure</h2><div id="chart"></div><p class="note" id="legend"></p></div>
+<div class="panel"><h2>Seasonality (monthly demand proxy)</h2><div id="proxy"><p class="note">Add monthly passenger volumes to docs/proxy.csv to see seasonal demand.</p></div></div>
+</main>
+<script>
+const WINS=["summer","christmas","easter"],COL=["#0e7c86","#c8102e","#d9a400","#6a4c93"];
+let rows=[],cur="summer";
+const $=id=>document.getElementById(id);
+fetch("data.json").then(r=>r.json()).then(d=>{rows=d.rows.map(r=>({obs:r[0],win:r[1],dep:r[2],db:r[3],p:r[4],air:r[5],st:r[6]}));
+ $("sub").textContent+=" · updated "+d.updated;
+ $("tabs").innerHTML=WINS.map(w=>`<button data-w="${w}">${w[0].toUpperCase()+w.slice(1)}</button>`).join("");
+ $("tabs").onclick=e=>{if(e.target.dataset.w){cur=e.target.dataset.w;render()}};render()}).catch(()=>{$("detail").textContent="No data yet. Run the collector once."});
+function render(){
+ document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.w===cur));
+ const r=rows.filter(x=>x.win===cur);
+ if(!r.length){$("price").textContent="–";$("tag").textContent="";$("detail").textContent="No observations yet for this window.";$("chart").innerHTML="";return}
+ const lastObs=r[r.length-1].obs,latest=r.filter(x=>x.obs===lastObs),best=latest.reduce((a,b)=>a.p<b.p?a:b);
+ const sorted=r.map(x=>x.p).sort((a,b)=>a-b),pct=sorted.filter(v=>v<=best.p).length/sorted.length;
+ const lab=r.length<10?["Collecting data","normal"]:pct<=.2?["Cheap","cheap"]:pct>=.8?["Expensive","expensive"]:["Normal","normal"];
+ $("price").textContent=Math.round(best.p)+" €";$("tag").textContent=lab[0];$("tag").className="tag "+lab[1];
+ $("detail").textContent=`Cheapest sample on ${lastObs}: ${best.air||"?"}, ${best.st} stop(s), departing ${best.dep}. Lowest ever seen: ${Math.round(sorted[0])} €. Based on ${r.length} observations.`;
+ const years=[...new Set(r.map(x=>x.dep.slice(0,4)))],W=700,H=280,m={l:46,r:12,t:10,b:30};
+ const maxD=Math.max(...r.map(x=>x.db)),maxP=Math.max(...r.map(x=>x.p))*1.05,minP=Math.min(...r.map(x=>x.p))*.9;
+ const X=d=>m.l+(maxD-d)/maxD*(W-m.l-m.r),Y=p=>H-m.b-(p-minP)/(maxP-minP)*(H-m.t-m.b);
+ let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Price versus days before departure">`;
+ for(let i=0;i<=4;i++){const p=minP+(maxP-minP)*i/4;s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--line)"/><text x="${m.l-6}" y="${Y(p)+4}" text-anchor="end" font-size="11" fill="var(--mute)">${Math.round(p)}</text>`}
+ for(let i=0;i<=4;i++){const d=maxD*i/4;s+=`<text x="${X(d)}" y="${H-8}" text-anchor="middle" font-size="11" fill="var(--mute)">${Math.round(d)}d</text>`}
+ years.forEach((y,i)=>{const byDay={};r.filter(x=>x.dep.startsWith(y)).forEach(x=>{(byDay[x.db]=byDay[x.db]||[]).push(x.p)});
+  const pts=Object.entries(byDay).map(([d,a])=>[+d,Math.min(...a)]).sort((a,b)=>b[0]-a[0]);
+  s+=`<polyline fill="none" stroke="${COL[i%4]}" stroke-width="2.5" points="${pts.map(q=>X(q[0])+","+Y(q[1])).join(" ")}"/>`;
+  pts.forEach(q=>s+=`<circle cx="${X(q[0])}" cy="${Y(q[1])}" r="3" fill="${COL[i%4]}"/>`)});
+ $("chart").innerHTML=s+"</svg>";
+ $("legend").innerHTML=years.map((y,i)=>`<span style="color:${COL[i%4]}">●</span> ${y}`).join("  ")+" · left is far out, right is departure day";
+}
+fetch("proxy.csv").then(r=>r.text()).then(t=>{
+ const v=t.split("\n").filter(l=>/^\d+,/.test(l)).map(l=>l.split(",").map(Number));if(v.length<12)return;
+ const mx=Math.max(...v.map(x=>x[1])),mn=["J","F","M","A","M","J","J","A","S","O","N","D"];
+ $("proxy").innerHTML=`<svg viewBox="0 0 700 150">`+v.map((x,i)=>{const h=x[1]/mx*110;return `<rect x="${20+i*56}" y="${120-h}" width="40" height="${h}" fill="var(--sea)"/><text x="${40+i*56}" y="140" text-anchor="middle" font-size="12" fill="var(--mute)">${mn[x[0]-1]}</text>`}).join("")+`</svg>`}).catch(()=>{});
+</script></body></html>

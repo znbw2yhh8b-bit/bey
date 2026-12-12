@@ -7,7 +7,7 @@ from datetime import date, timedelta
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(ROOT, "config.json")))
 DB = os.path.join(ROOT, "fares.db")
-OUT = os.path.join(ROOT, "docs", "data.json")
+OUT = os.path.join(ROOT, "data.json")
 TODAY = date.today()
 
 

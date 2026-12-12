@@ -13,6 +13,8 @@ TODAY = date.today()
 
 def due_today(days_out):
     """Tiered schedule: weekly >180d, every 3 days 90-180d, daily <90d."""
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" or os.environ.get("FORCE"):
+        return True
     if days_out > 180:
         return TODAY.weekday() == 0
     if days_out > 90:
@@ -54,7 +56,13 @@ def num(v):
 
 def fetch_free(dep, ret):
     """Free provider: fast-flights (Google Flights scraper, no key)."""
-    from fast_flights import FlightQuery, Passengers, create_query, get_flights
+    try:
+        from fast_flights import FlightQuery, Passengers, create_query, get_flights
+    except ImportError:
+        import subprocess
+        subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "fast-flights"], check=False)
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "faster-flights"], check=False)
+        from fast_flights import FlightQuery, Passengers, create_query, get_flights
     q = create_query(
         flights=[FlightQuery(date=dep, from_airport=CFG["origin_airports"], to_airport=CFG["destination"]),
                  FlightQuery(date=ret, from_airport=CFG["destination"], to_airport=CFG["origin_airports"])],
@@ -100,6 +108,9 @@ def telegram(text):
     urllib.request.urlopen("https://api.telegram.org/bot%s/sendMessage" % tok, data, timeout=30)
 
 
+ERRORS = []
+
+
 def main():
     db = sqlite3.connect(DB)
     db.execute("""CREATE TABLE IF NOT EXISTS fares(obs_date TEXT, win TEXT, depart TEXT, ret TEXT,
@@ -121,9 +132,12 @@ def main():
                 try:
                     res = fetch(dep.isoformat(), ret.isoformat())
                 except Exception as e:
-                    print("fetch failed", dep, e, file=sys.stderr)
+                    import traceback
+                    traceback.print_exc()
+                    ERRORS.append("%s %s: %s: %s" % (win, dep, type(e).__name__, str(e)[:200]))
                     continue
                 if not res:
+                    ERRORS.append("%s %s: no fares found in response" % (win, dep))
                     continue
                 price, airline, stops = res
                 db.execute("INSERT OR REPLACE INTO fares VALUES(?,?,?,?,?,?,?,?)",
@@ -140,7 +154,7 @@ def main():
                 elif low <= prev * (1 - CFG["alert_drop_pct"] / 100):
                     alerts.append("%s fare down %d%%: %.0f EUR" % (win, CFG["alert_drop_pct"], low))
     rows = db.execute("SELECT obs_date,win,depart,days_before,price,airline,stops FROM fares ORDER BY obs_date").fetchall()
-    json.dump({"updated": TODAY.isoformat(), "rows": rows}, open(OUT, "w"))
+    json.dump({"updated": TODAY.isoformat(), "rows": rows, "errors": ERRORS[:5]}, open(OUT, "w"))
     for a in alerts:
         telegram("BEY tracker: " + a)
     if TODAY.weekday() == 6 and rows:  # Sunday summary

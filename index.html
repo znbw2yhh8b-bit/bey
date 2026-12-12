@@ -26,13 +26,13 @@ const WINS=["summer","christmas","easter"],COL=["#0e7c86","#c8102e","#d9a400","#
 let rows=[],cur="summer";
 const $=id=>document.getElementById(id);
 fetch("data.json").then(r=>r.json()).then(d=>{rows=d.rows.map(r=>({obs:r[0],win:r[1],dep:r[2],db:r[3],p:r[4],air:r[5],st:r[6]}));
- $("sub").textContent+=" · updated "+d.updated;
+ $("sub").textContent+=" · updated "+d.updated;window.ERR=d.errors||[];
  $("tabs").innerHTML=WINS.map(w=>`<button data-w="${w}">${w[0].toUpperCase()+w.slice(1)}</button>`).join("");
  $("tabs").onclick=e=>{if(e.target.dataset.w){cur=e.target.dataset.w;render()}};render()}).catch(()=>{$("detail").textContent="No data yet. Run the collector once."});
 function render(){
  document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.w===cur));
  const r=rows.filter(x=>x.win===cur);
- if(!r.length){$("price").textContent="–";$("tag").textContent="";$("detail").textContent="No observations yet for this window.";$("chart").innerHTML="";return}
+ if(!r.length){$("price").textContent="–";$("tag").textContent="";$("detail").textContent="No observations yet for this window."+(window.ERR&&window.ERR.length?" Last errors: "+window.ERR.join(" | "):"");$("chart").innerHTML="";return}
  const lastObs=r[r.length-1].obs,latest=r.filter(x=>x.obs===lastObs),best=latest.reduce((a,b)=>a.p<b.p?a:b);
  const sorted=r.map(x=>x.p).sort((a,b)=>a-b),pct=sorted.filter(v=>v<=best.p).length/sorted.length;
  const lab=r.length<10?["Collecting data","normal"]:pct<=.2?["Cheap","cheap"]:pct>=.8?["Expensive","expensive"]:["Normal","normal"];
